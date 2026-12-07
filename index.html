@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FunctionVision: see any math function instantly</title>
+<meta name="description" content="FunctionVision plots math expressions as you type, so you can compare curves and read exact values.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%88%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #F2F5F3;
+    --ink: #16223B;
+    --muted: #56637A;
+    --grid: #D3DDDA;
+    --curve: #2748E8;
+    --curve2: #0E8F7E;
+    --curve3: #C2347E;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #101826;
+      --ink: #E6ECF5;
+      --muted: #93A1B8;
+      --grid: #223048;
+      --curve: #7C95FF;
+      --curve2: #3FD0BC;
+      --curve3: #F08BBE;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 1.0625rem/1.6 "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--curve); outline-offset: 2px; }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 1.5rem; }
+
+  .top { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 0; }
+  .brand { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; text-decoration: none; }
+  .top nav { display: flex; gap: 1.5rem; }
+  .top nav a { color: var(--muted); text-decoration: none; }
+  .top nav a:hover { color: var(--ink); text-decoration: underline; }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 3rem;
+    align-items: center;
+    padding: 3rem 0 5rem;
+  }
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-bottom: 3rem; }
+  }
+  h1 {
+    margin: 0 0 1.25rem;
+    font-size: clamp(2.5rem, 5.5vw, 4.25rem);
+    line-height: 1.02;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+  }
+  .lead { margin: 0 0 2rem; max-width: 34ch; color: var(--muted); font-size: 1.1875rem; }
+  .btn {
+    display: inline-block;
+    padding: 0.75rem 1.25rem;
+    border-radius: 0.5rem;
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .btn:hover { opacity: 0.88; }
+
+  /* The live plot is the one memorable element on the page. */
+  .plot { border: 1.5px solid var(--ink); border-radius: 0.5rem; overflow: hidden; background: var(--paper); }
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+  canvas:active { cursor: grabbing; }
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-top: 1.5px solid var(--ink);
+    font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  .field span { color: var(--muted); }
+  .field input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.5rem 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 1rem;
+  }
+  .field input:focus-visible { outline: none; }
+  .field:focus-within { box-shadow: inset 0 -3px 0 var(--curve); }
+  .field input[aria-invalid="true"] { color: var(--curve3); }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--grid);
+  }
+  .tools button {
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--grid);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink);
+    font: 500 0.8125rem "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    cursor: pointer;
+  }
+  .tools button:hover { border-color: var(--ink); }
+  .tools .sep { flex: 1; }
+  .status {
+    min-height: 2.75rem;
+    margin: 0;
+    padding: 0.6rem 1rem;
+    border-top: 1px solid var(--grid);
+    color: var(--muted);
+    font: 400 0.875rem/1.5 "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  .status .err { color: var(--curve3); }
+  .status .sw { display: inline-block; width: 0.7rem; height: 0.7rem; margin: 0 0.3rem 0 0.9rem; border-radius: 50%; vertical-align: -1px; }
+  .note { margin: 0.75rem 0 0; color: var(--muted); font-size: 0.9375rem; }
+
+  section { padding: 3.5rem 0; border-top: 1px solid var(--grid); }
+  h2 { margin: 0 0 1.5rem; font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; }
+
+  dl.features { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1.25rem 3rem; margin: 0; }
+  dl.features dt { font-weight: 600; }
+  dl.features dd { margin: 0; max-width: 56ch; color: var(--muted); }
+  @media (max-width: 700px) {
+    dl.features { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+    dl.features dd { margin-bottom: 1rem; }
+  }
+
+  pre {
+    margin: 0 0 1rem;
+    padding: 1.25rem 1.5rem;
+    overflow-x: auto;
+    border-radius: 0.5rem;
+    background: var(--ink);
+    color: var(--paper);
+    font: 400 0.9375rem/1.7 "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  code { font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; }
+
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; max-width: 640px; border-collapse: collapse; }
+  th, td { padding: 0.6rem 1rem 0.6rem 0; border-bottom: 1px solid var(--grid); text-align: left; vertical-align: top; }
+  th { font-weight: 600; }
+  td:first-child { white-space: nowrap; }
+
+  footer { padding: 2rem 0 3rem; border-top: 1px solid var(--grid); color: var(--muted); font-size: 0.9375rem; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#">FunctionVision</a>
+    <nav aria-label="Page">
+      <a href="#features">Features</a>
+      <a href="#run">Run it</a>
+      <a href="#syntax">Syntax</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Type a function. See its shape.</h1>
+        <p class="lead">FunctionVision plots math expressions as you type, so you can compare curves and read exact values.</p>
+        <a class="btn" href="#run">Run it locally</a>
+      </div>
+
+      <div>
+        <div class="plot">
+          <canvas id="plot" role="img" aria-label="Graph of the functions typed below"></canvas>
+          <div class="field">
+            <span aria-hidden="true">y =</span>
+            <input id="expr" type="text" value="x*sin(x); x^2/10 - 3" spellcheck="false" autocomplete="off" aria-label="Function of x. Separate several functions with a semicolon.">
+          </div>
+          <div class="tools">
+            <button type="button" data-expr="sin(x)*x; x^2/10 - 3">crossing curves</button>
+            <button type="button" data-expr="tan(x)">tan(x)</button>
+            <button type="button" data-expr="sqrt(x); log(x)">sqrt(x); log(x)</button>
+            <span class="sep"></span>
+            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
+            <button type="button" id="reset">Reset</button>
+          </div>
+          <p class="status" id="status" role="status">Hover over the graph to read values.</p>
+        </div>
+        <p class="note">This sketch runs in your browser. Drag to pan, and separate functions with a semicolon. The full app runs with Streamlit.</p>
+      </div>
+    </div>
+  </main>
+
+  <section id="features">
+    <h2>What it does</h2>
+    <dl class="features">
+      <dt>Live plots</dt>
+      <dd>Every change redraws the graph. There is no run button.</dd>
+      <dt>Compare curves</dt>
+      <dd>Put several functions on one chart and see where they cross.</dd>
+      <dt>Exact values</dt>
+      <dd>Hover over a curve to read x and y at that point.</dd>
+      <dt>Your range</dt>
+      <dd>Set the x range and the number of sample points to focus on the part that matters.</dd>
+      <dt>Checked before plotting</dt>
+      <dd>Expressions may only use a short list of known names, and errors say what to fix.</dd>
+    </dl>
+  </section>
+
+  <section id="run">
+    <h2>Run it locally</h2>
+    <pre><code>pip install -r requirements.txt
+streamlit run main.py</code></pre>
+    <p>Streamlit opens the app in your browser, usually at <code>http://localhost:8501</code>. You need Python 3.9 or newer.</p>
+  </section>
+
+  <section id="syntax">
+    <h2>Supported syntax</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">You type</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>x^2</code></td><td>x squared</td></tr>
+          <tr><td><code>sin(x)</code>, <code>cos(x)</code>, <code>tan(x)</code></td><td>Trigonometric functions</td></tr>
+          <tr><td><code>exp(x)</code></td><td>e to the power of x</td></tr>
+          <tr><td><code>log(x)</code></td><td>Natural logarithm</td></tr>
+          <tr><td><code>sqrt(x)</code></td><td>Square root</td></tr>
+          <tr><td><code>abs(x)</code></td><td>Absolute value</td></tr>
+          <tr><td><code>pi</code>, <code>e</code></td><td>Constants</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>FunctionVision. Released under the MIT License.</footer>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const canvas = $('#plot');
+  const ctx = canvas.getContext('2d');
+  const input = $('#expr');
+  const status = $('#status');
+
+  const DEFAULT_X = [-10, 10];
+  const SAMPLES = 700;
+  const HIDDEN_ABOVE = 1e4;
+  const view = { x0: DEFAULT_X[0], x1: DEFAULT_X[1], y0: -6, y1: 6 };
+  let curves = [];
+  let hoverX = null;
+  let dragging = false;
+  let lastClientX = 0;
+  let w = 0, h = 0;
+
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  // Only these names may appear in an expression.
+  const ALLOWED = {
+    x: 'x', pi: 'Math.PI', e: 'Math.E',
+    sin: 'Math.sin', cos: 'Math.cos', tan: 'Math.tan',
+    asin: 'Math.asin', acos: 'Math.acos', atan: 'Math.atan',
+    sinh: 'Math.sinh', cosh: 'Math.cosh', tanh: 'Math.tanh',
+    exp: 'Math.exp', log: 'Math.log', ln: 'Math.log',
+    sqrt: 'Math.sqrt', abs: 'Math.abs'
+  };
+
+  function compile(source) {
+    const text = source.replace(/^\s*(?:y|f\(x\))\s*=\s*/i, '').trim();
+    if (!text) throw new Error('Enter a function of x, like sin(x).');
+    if (text.length > 200) throw new Error('Keep functions under 200 characters.');
+    if (!/^[0-9a-zA-Z_+\-*/^().\s]+$/.test(text)) {
+      throw new Error('Use only numbers, x, operators and the supported functions.');
+    }
+    const js = text.replace(/\^/g, '**').replace(/(?<![0-9.])[A-Za-z_]+/g, (name) => {
+      const key = name.toLowerCase();
+      if (!(key in ALLOWED)) throw new Error('Unknown name "' + name + '".');
+      return ALLOWED[key];
+    });
+    let fn;
+    try {
+      fn = new Function('x', '"use strict"; return (' + js + ');');
+      if (typeof fn(1) !== 'number') throw new Error();
+    } catch (_) {
+      throw new Error('Check the syntax. Write 2*x instead of 2x.');
+    }
+    return fn;
+  }
+
+  function update() {
+    const parts = input.value.split(';').map((s) => s.trim()).filter(Boolean).slice(0, 4);
+    try {
+      if (!parts.length) throw new Error('Enter a function of x, like sin(x).');
+      curves = parts.map((src) => ({ src, fn: compile(src) }));
+      input.removeAttribute('aria-invalid');
+      hoverX = null;
+    } catch (err) {
+      input.setAttribute('aria-invalid', 'true');
+      showError(err.message);
+      draw(false);
+      return;
+    }
+    draw();
+  }
+
+  function safeEval(fn, x) {
+    try {
+      const y = fn(x);
+      return Number.isFinite(y) ? y : NaN;
+    } catch (_) {
+      return NaN;
+    }
+  }
+
+  function niceStep(raw) {
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const m = raw / p;
+    return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
+  }
+  const fmt = (n) => String(Number(n.toPrecision(4)));
+
+  function fit() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    w = rect.width;
+    h = rect.height;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+
+  function draw(refreshStatus = true) {
+    if (!w) return;
+    const { x0, x1 } = view;
+    const colors = [cssVar('--curve'), cssVar('--curve2'), cssVar('--curve3'), cssVar('--ink')];
+    const grid = cssVar('--grid'), ink = cssVar('--ink'), muted = cssVar('--muted');
+
+    // Sample every curve.
+    const xs = [];
+    for (let i = 0; i <= SAMPLES; i++) xs.push(x0 + ((x1 - x0) * i) / SAMPLES);
+    const data = curves.map((c) => xs.map((x) => safeEval(c.fn, x)));
+
+    // Fit the y range to the interesting part of the curves.
+    const vals = [];
+    data.forEach((ys) => ys.forEach((y) => { if (Math.abs(y) < HIDDEN_ABOVE) vals.push(y); }));
+    let lo = -1, hi = 1;
+    if (vals.length) {
+      vals.sort((a, b) => a - b);
+      lo = vals[Math.floor(vals.length * 0.03)];
+      hi = vals[Math.ceil(vals.length * 0.97) - 1];
+    }
+    if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.12;
+    view.y0 = lo - pad;
+    view.y1 = hi + pad;
+
+    const sx = (x) => ((x - x0) / (x1 - x0)) * w;
+    const sy = (y) => h - ((y - view.y0) / (view.y1 - view.y0)) * h;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // Grid and tick labels.
+    const xt = niceStep((x1 - x0) / 8);
+    const yt = niceStep((view.y1 - view.y0) / 6);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = grid;
+    ctx.beginPath();
+    for (let k = Math.ceil(x0 / xt); k * xt <= x1; k++) {
+      const px = Math.round(sx(k * xt)) + 0.5;
+      ctx.moveTo(px, 0); ctx.lineTo(px, h);
+    }
+    for (let k = Math.ceil(view.y0 / yt); k * yt <= view.y1; k++) {
+      const py = Math.round(sy(k * yt)) + 0.5;
+      ctx.moveTo(0, py); ctx.lineTo(w, py);
+    }
+    ctx.stroke();
+
+    ctx.font = '11px "IBM Plex Mono", ui-monospace, monospace';
+    ctx.fillStyle = muted;
+    ctx.textAlign = 'center';
+    for (let k = Math.ceil(x0 / xt); k * xt <= x1; k++) {
+      const px = sx(k * xt);
+      if (px > 14 && px < w - 14) ctx.fillText(fmt(k * xt), px, h - 6);
+    }
+    ctx.textAlign = 'left';
+    for (let k = Math.ceil(view.y0 / yt); k * yt <= view.y1; k++) {
+      const py = sy(k * yt);
+      if (py > 14 && py < h - 18) ctx.fillText(fmt(k * yt), 6, py - 4);
+    }
+
+    // Axes.
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (x0 < 0 && x1 > 0) { ctx.moveTo(sx(0), 0); ctx.lineTo(sx(0), h); }
+    if (view.y0 < 0 && view.y1 > 0) { ctx.moveTo(0, sy(0)); ctx.lineTo(w, sy(0)); }
+    ctx.stroke();
+
+    // Curves. Lift the pen at gaps and asymptotes.
+    data.forEach((ys, ci) => {
+      ctx.strokeStyle = colors[ci % colors.length];
+      ctx.lineWidth = 2.25;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let pen = false, prev = NaN;
+      for (let i = 0; i <= SAMPLES; i++) {
+        const y = ys[i];
+        if (Number.isNaN(y) || Math.abs(y) >= HIDDEN_ABOVE) { pen = false; prev = NaN; continue; }
+        if (pen && ((prev > view.y1 && y < view.y0) || (prev < view.y0 && y > view.y1))) pen = false;
+        const px = sx(xs[i]), py = sy(y);
+        if (pen) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+        pen = true;
+        prev = y;
+      }
+      ctx.stroke();
+    });
+
+    // Hover crosshair and points.
+    if (hoverX !== null) {
+      const px = sx(hoverX);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+      ctx.setLineDash([]);
+      curves.forEach((c, ci) => {
+        const y = safeEval(c.fn, hoverX);
+        if (Number.isFinite(y)) {
+          ctx.fillStyle = colors[ci % colors.length];
+          ctx.beginPath(); ctx.arc(px, sy(y), 4, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+    }
+
+    if (refreshStatus) updateStatus(colors);
+  }
+
+  function showError(message) {
+    status.textContent = '';
+    const span = document.createElement('span');
+    span.className = 'err';
+    span.textContent = message;
+    status.appendChild(span);
+  }
+
+  function updateStatus(colors) {
+    status.textContent = '';
+    if (hoverX === null) {
+      status.textContent = 'Hover over the graph to read values.';
+      return;
+    }
+    status.appendChild(document.createTextNode('x = ' + fmt(hoverX)));
+    curves.forEach((c, ci) => {
+      const y = safeEval(c.fn, hoverX);
+      const sw = document.createElement('span');
+      sw.className = 'sw';
+      sw.style.background = colors[ci % colors.length];
+      status.appendChild(sw);
+      status.appendChild(document.createTextNode('f' + (ci + 1) + ' = ' + (Number.isFinite(y) ? fmt(y) : 'undefined')));
+    });
+  }
+
+  function zoom(factor, center) {
+    const c = center === null || center === undefined ? (view.x0 + view.x1) / 2 : center;
+    const width = (view.x1 - view.x0) * factor;
+    if (width < 1e-3 || width > 1e5) return;
+    view.x0 = c - (c - view.x0) * factor;
+    view.x1 = c + (view.x1 - c) * factor;
+    draw();
+  }
+
+  // Events.
+  input.addEventListener('input', update);
+  document.querySelectorAll('[data-expr]').forEach((btn) => {
+    btn.addEventListener('click', () => { input.value = btn.dataset.expr; update(); });
+  });
+  $('#zoom-in').addEventListener('click', () => zoom(0.7));
+  $('#zoom-out').addEventListener('click', () => zoom(1 / 0.7));
+  $('#reset').addEventListener('click', () => { view.x0 = DEFAULT_X[0]; view.x1 = DEFAULT_X[1]; draw(); });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    lastClientX = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    if (dragging) {
+      const dx = ((e.clientX - lastClientX) / rect.width) * (view.x1 - view.x0);
+      view.x0 -= dx;
+      view.x1 -= dx;
+      lastClientX = e.clientX;
+    }
+    hoverX = view.x0 + ((e.clientX - rect.left) / rect.width) * (view.x1 - view.x0);
+    draw();
+  });
+  const endDrag = () => { dragging = false; };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', () => { if (!dragging) { hoverX = null; draw(); } });
+  canvas.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return; // leave normal page scrolling alone
+    e.preventDefault();
+    zoom(e.deltaY > 0 ? 1.1 : 0.9, hoverX);
+  }, { passive: false });
+
+  new ResizeObserver(fit).observe(canvas);
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw());
+
+  update();
+  fit();
+})();
+</script>
+</body>
+</html>
