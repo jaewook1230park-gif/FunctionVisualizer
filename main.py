@@ -140,7 +140,7 @@ def fit_y_range(curves: list[np.ndarray]) -> tuple[float, float]:
 def main() -> None:
     st.set_page_config(page_title="FunctionVision", page_icon="📈", layout="wide")
 
-    st.title("📈 FunctionVision")
+    st.title("📈 Visual Function")
     st.caption("Type a function of x. See its shape.")
 
     with st.sidebar:
