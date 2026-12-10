@@ -154,12 +154,16 @@ def main() -> None:
             y_min = st.number_input("y min", value=-10.0)
             y_max = st.number_input("y max", value=10.0)
 
-    text = st.text_area(
-        "Functions (one per line)",
-        value=DEFAULT_FUNCTIONS,
-        height=120,
-        help="Use x as the variable. Example: sin(x) * x^2",
-    )
+    # A form with a submit button, so phones and tablets (no Ctrl or Enter key)
+    # can apply the text by tapping Plot.
+    with st.form("functions_form", border=False):
+        text = st.text_area(
+            "Functions (one per line)",
+            value=DEFAULT_FUNCTIONS,
+            height=120,
+            help="Use x as the variable. Example: sin(x) * x^2",
+        )
+        st.form_submit_button("Plot", type="primary", width="stretch")
 
     with st.expander("Supported syntax"):
         st.markdown(
