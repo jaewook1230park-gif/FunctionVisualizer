@@ -1,4 +1,4 @@
-# 📈 FunctionVision
+# 📈 Visual Function
 
 **See any math function, instantly.**
 FunctionVision is a [Streamlit](https://streamlit.io) app that turns mathematical expressions into interactive graphs, so you can explore how functions behave by typing, tweaking, and zooming.
